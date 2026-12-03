@@ -27,6 +27,7 @@ jobs:
       CN_SHOPPING_PDD_CLIENT_ID: ${{ secrets.CN_SHOPPING_PDD_CLIENT_ID }}
       CN_SHOPPING_PDD_CLIENT_SECRET: ${{ secrets.CN_SHOPPING_PDD_CLIENT_SECRET }}
       CN_SHOPPING_PDD_SAFE_CATEGORY_MAP: ${{ secrets.CN_SHOPPING_PDD_SAFE_CATEGORY_MAP }}
+      CN_SHOPPING_WORKER_URL: ${{ vars.CN_SHOPPING_WORKER_URL }}
 
     steps:
       - name: Checkout
@@ -101,3 +102,26 @@ jobs:
 
       - name: Deploy Worker
         run: npx wrangler deploy --config wrangler.toml
+
+      - name: Verify deployed Worker and MCP endpoint
+        if: ${{ vars.CN_SHOPPING_WORKER_URL != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="${CN_SHOPPING_WORKER_URL%/}"
+          curl --fail --silent --show-error "$base/healthz"
+          curl --fail --silent --show-error "$base/readyz"
+
+          initialize="$(curl --fail --silent --show-error -X POST "$base/mcp" \
+            -H "Authorization: Bearer $CN_SHOPPING_READ_TOKEN" \
+            -H "Content-Type: application/json" \
+            -H "Accept: application/json, text/event-stream" \
+            --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"github-smoke-test","version":"1.0.0"}}}')"
+          printf '%s' "$initialize" | grep -Eq '"serverInfo"|"protocolVersion"'
+
+          tools="$(curl --fail --silent --show-error -X POST "$base/mcp" \
+            -H "Authorization: Bearer $CN_SHOPPING_READ_TOKEN" \
+            -H "Content-Type: application/json" \
+            -H "Accept: application/json, text/event-stream" \
+            --data '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}')"
+          printf '%s' "$tools" | grep -q '"search_pdd_products"'
