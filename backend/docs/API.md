@@ -154,3 +154,12 @@ Stacking policy:
 ## Product catalog (V1.3)
 
 See [PRODUCT-CATALOG.md](PRODUCT-CATALOG.md) for the full product-offer schema, write contract, search filters, SKU A/B/C comparison rules, evidence grades, and live-search limitations.
+
+
+## Live PDD search (V1.4)
+
+See [PDD-OPEN-PLATFORM.md](PDD-OPEN-PLATFORM.md) for the official PDD Open Platform adapter, server-side signing, safe category mapping, price/coupon fields, and known coverage limits. Endpoint: `GET /api/v1/search/pdd`. It is read-only and requires `READ_TOKEN`, `PDD_CLIENT_ID`, `PDD_CLIENT_SECRET`, and a verified `PDD_SAFE_CATEGORY_MAP`.
+
+## ChatGPT Sites MCP bridge
+
+See [SITES-MCP-INTEGRATION.md](SITES-MCP-INTEGRATION.md) for the exact read-only MCP tool contract to expose through the existing private Sites project. The Site source must be updated and republished separately; the Worker API alone does not create or refresh MCP tools.

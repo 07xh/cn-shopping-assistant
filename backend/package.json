@@ -1,6 +1,6 @@
 {
   "name": "cn-shopping-v1-backend",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "description": "Cloudflare Workers + D1 backend for a private China e-commerce assistant. No account login or credential collection.",
@@ -16,5 +16,9 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "^4.1.12"
   }
 }

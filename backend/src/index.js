@@ -1,3 +1,5 @@
+import { handleMcpRequest } from "./mcp.js";
+import { searchPddOpenPlatform } from "./pdd.js";
 import {
   calculateDiscounts,
   canonicalJson,
@@ -884,6 +886,69 @@ async function handleProducts(request, env, url, compare = false) {
   });
 }
 
+const SAFE_PDD_CATEGORY_KEYS = new Set(["electronics", "computers", "home_appliances", "school_supplies"]);
+
+function getPddCategoryMap(value) {
+  try {
+    const parsed = JSON.parse(String(value ?? "{}"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const safe = {};
+    for (const key of SAFE_PDD_CATEGORY_KEYS) {
+      const id = String(parsed[key] ?? "").trim();
+      if (/^\d{1,20}$/.test(id)) safe[key] = id;
+    }
+    return safe;
+  } catch { return {}; }
+}
+
+const RESTRICTED_PDD_QUERY_PATTERNS = [
+  /\b(?:firearms?|guns?|ammunition|ammo|knives|knife|daggers?|swords?|switchblades?|tasers?|stun guns?|pepper spray|mace)\b/i,
+  /(?:枪支|枪械|弹药|刀具|匕首|剑|弹簧刀|电击器|防身喷雾)/,
+  /\b(?:cocaine|heroin|methamphetamine|fentanyl|marijuana|cannabis|mdma|lsd)\b/i,
+  /(?:毒品|大麻|冰毒|海洛因|可卡因|芬太尼|迷幻药)/,
+  /\b(?:betting|sportsbook|casino|gambling|prediction market)\b/i,
+  /(?:赌博|博彩|赌球|彩票代购|预测市场)/,
+  /\b(?:alcohol|liquor|beer|wine|cigarette|vape|nicotine)\b/i,
+  /(?:白酒|啤酒|葡萄酒|香烟|电子烟|尼古丁)/,
+  /\b(?:pornography|sex toys?)\b/i,
+  /(?:色情|成人用品|性玩具)/,
+  /\b(?:poison|toxic chemical|pesticide|explosive|detonator)\b/i,
+  /(?:毒药|毒物|危险化学品|农药|爆炸物|雷管)/,
+];
+
+function isRestrictedPddQuery(query) {
+  const normalized = String(query ?? "").normalize("NFKC").trim();
+  return RESTRICTED_PDD_QUERY_PATTERNS.some((pattern) => pattern.test(normalized));
+}
+
+async function handlePddSearch(request, env, url) {
+  const authError = requireAuth(request, env, "READ_TOKEN");
+  if (authError) return authError;
+  const keyword = normalizeText(url.searchParams.get("q"));
+  if (keyword.length < 2 || keyword.length > 80) return error(400, "INVALID_QUERY", "q must contain 2-80 characters");
+  if (isRestrictedPddQuery(keyword)) return error(400, "UNSUPPORTED_PRODUCT_QUERY", "This product category is not available through the shopping assistant.");
+  const category = normalizeText(url.searchParams.get("category"));
+  if (!SAFE_PDD_CATEGORY_KEYS.has(category)) return error(400, "INVALID_PDD_CATEGORY", "Select a supported consumer product category");
+  const categoryId = getPddCategoryMap(env.PDD_SAFE_CATEGORY_MAP)[category];
+  if (!categoryId) return error(503, "PDD_CATEGORY_NOT_CONFIGURED", "The selected safe category has not been mapped to a verified PDD category ID");
+  const page = Number(url.searchParams.get("page") ?? 1);
+  const pageSize = Number(url.searchParams.get("page_size") ?? 20);
+  const withCouponRaw = url.searchParams.get("with_coupon") ?? "false";
+  if (!Number.isInteger(page) || page < 1 || page > 10 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 20 || !["true", "false"].includes(withCouponRaw)) {
+    return error(400, "INVALID_PDD_SEARCH_FILTER", "Invalid page, page_size, or with_coupon value");
+  }
+  try {
+    const result = await searchPddOpenPlatform({ keyword, categoryId, page, pageSize, withCoupon: withCouponRaw === "true", env });
+    return jsonResponse({ ...result, notice: "Limited official promotion-catalog search; not every Pinduoduo listing. Search-snippet price only; shipping and full SKU details may be unknown." });
+  } catch (e) {
+    const code = String(e?.message ?? "PDD_SEARCH_FAILED");
+    if (code === "PDD_OPEN_PLATFORM_NOT_CONFIGURED") return error(503, "PDD_OPEN_PLATFORM_NOT_CONFIGURED", "PDD Open Platform credentials are not configured");
+    if (code === "PDD_UPSTREAM_UNAVAILABLE") return error(502, "PDD_UPSTREAM_UNAVAILABLE", "PDD Open Platform could not be reached");
+    if (code.startsWith("PDD_UPSTREAM_HTTP_")) return error(502, "PDD_UPSTREAM_HTTP_ERROR", "PDD Open Platform returned an HTTP error");
+    if (code === "PDD_UPSTREAM_INVALID_JSON" || code === "PDD_UPSTREAM_INVALID_RESPONSE") return error(502, "PDD_UPSTREAM_INVALID_RESPONSE", "PDD Open Platform returned an unexpected response");
+    return error(502, "PDD_API_ERROR", "PDD Open Platform rejected the request", { provider_code: code.replace("PDD_API_ERROR_", "") });
+  }
+}
 async function handleSitesEgress(request, env) {
   if (!env.SITES_TEST_TOKEN) return error(404, "NOT_FOUND", "Test endpoint is disabled");
   if (!authorized(request, env.SITES_TEST_TOKEN)) {
@@ -901,6 +966,10 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    if (url.pathname === "/mcp") {
+      return handleMcpRequest(request, env, { requireAuth, handlePddSearch, handleProducts });
+    }
+
     if (url.pathname === "/healthz" && request.method === "GET") {
       return jsonResponse({ status: "ok", service: "cn-shopping-v1-api", marker: "WORKER_HTTPS_REACHABLE_2026" });
     }
@@ -915,6 +984,10 @@ export default {
 
     if (url.pathname === "/api/v1/ingest" && request.method === "POST") {
       return handleIngest(request, env);
+    }
+
+    if (url.pathname === "/api/v1/search/pdd" && request.method === "GET") {
+      return handlePddSearch(request, env, url);
     }
 
     if (url.pathname === "/api/v1/products/ingest" && request.method === "POST") {
