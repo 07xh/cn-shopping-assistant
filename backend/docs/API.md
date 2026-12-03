@@ -1,4 +1,4 @@
-# API contract V1.1
+# API contract V1.3
 
 All monetary values are integer fen (`*_minor`) and currency is CNY. Supported order platforms are `pdd`, `taobao`, and `jd`. V1.1 stores order headers and line items; it deliberately does not collect account credentials, cookies, recipient names, phone numbers, shipping addresses, or browser profiles.
 
@@ -150,3 +150,7 @@ Stacking policy:
 ## Sites → Workers egress probe
 
 `GET /api/test/sites-egress` is disabled unless `SITES_TEST_TOKEN` is configured. With the correct temporary Bearer token it returns marker `SITES_WORKERS_EGRESS_2026`; absent or incorrect tokens return 401. Do not reuse this token as either production token.
+
+## Product catalog (V1.3)
+
+See [PRODUCT-CATALOG.md](PRODUCT-CATALOG.md) for the full product-offer schema, write contract, search filters, SKU A/B/C comparison rules, evidence grades, and live-search limitations.

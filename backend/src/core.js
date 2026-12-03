@@ -335,3 +335,139 @@ export function calculateDiscounts(input) {
     },
   };
 }
+
+const PRODUCT_URL_HOSTS = {
+  pdd: ["pinduoduo.com", "yangkeduo.com"],
+  taobao: ["taobao.com", "tmall.com"],
+  jd: ["jd.com", "3.cn"],
+};
+
+const PRODUCT_EVIDENCE = new Set(["detail_page", "search_snippet", "user_provided"]);
+const PRODUCT_PRICE_KINDS = new Set(["listing", "promotion", "group_buy", "subsidy", "user_reported"]);
+const PRODUCT_CONDITIONS = new Set(["new", "used", "refurbished"]);
+const PRODUCT_SELLER_TYPES = new Set(["official", "self_operated", "authorized", "unknown"]);
+const PRODUCT_AVAILABILITY = new Set(["in_stock", "out_of_stock", "unknown"]);
+
+function normalizedIdentityText(value) {
+  return String(value ?? "").normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function validMarketplaceUrl(platform, value) {
+  if (value === undefined || value === null || value === "") return null;
+  if (!validString(value, 2048)) throw new Error("product_url must be a valid HTTPS marketplace URL");
+  let parsed;
+  try { parsed = new URL(value); } catch { throw new Error("product_url must be a valid HTTPS marketplace URL"); }
+  const allowed = PRODUCT_URL_HOSTS[platform] ?? [];
+  const host = parsed.hostname.toLowerCase();
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password ||
+      !allowed.some((domain) => host === domain || host.endsWith("." + domain))) {
+    throw new Error("product_url host does not match the declared marketplace");
+  }
+  return parsed.toString();
+}
+
+function normalizeProductOffer(offer, index) {
+  if (!offer || typeof offer !== "object" || Array.isArray(offer)) {
+    throw new Error("offers[" + index + "] must be an object");
+  }
+  if (!validString(offer.platform, 20) || !SUPPORTED_PLATFORMS.has(offer.platform)) {
+    throw new Error("offers[" + index + "].platform must be pdd, taobao, or jd");
+  }
+  if (!validString(offer.offer_id, 160)) throw new Error("offers[" + index + "].offer_id is required");
+  if (!validString(offer.title, 300)) throw new Error("offers[" + index + "].title is required");
+  if (!validMinor(offer.price_minor)) throw new Error("offers[" + index + "].price_minor must be non-negative integer fen");
+  if (offer.shipping_minor !== undefined && offer.shipping_minor !== null && !validMinor(offer.shipping_minor)) {
+    throw new Error("offers[" + index + "].shipping_minor must be null or non-negative integer fen");
+  }
+  if (offer.shipping_minor !== undefined && offer.shipping_minor !== null && !Number.isSafeInteger(offer.price_minor + offer.shipping_minor)) {
+    throw new Error("offers[" + index + "] price plus shipping must remain within the safe integer range");
+  }
+  if (!isIsoDate(offer.observed_at)) throw new Error("offers[" + index + "].observed_at must be an ISO timestamp");
+  if (!PRODUCT_CONDITIONS.has(offer.condition)) throw new Error("offers[" + index + "].condition must be new, used, or refurbished");
+  if (!PRODUCT_EVIDENCE.has(offer.price_evidence)) throw new Error("offers[" + index + "].price_evidence is unsupported");
+  if (!PRODUCT_PRICE_KINDS.has(offer.price_kind)) throw new Error("offers[" + index + "].price_kind is unsupported");
+
+  if (offer.brand !== undefined && offer.brand !== null && !validString(offer.brand, 100, true)) throw new Error("offers[" + index + "].brand is invalid");
+  if (offer.model !== undefined && offer.model !== null && !validString(offer.model, 160, true)) throw new Error("offers[" + index + "].model is invalid");
+  const brand = validString(offer.brand, 100) ? offer.brand.trim() : null;
+  const model = validString(offer.model, 160) ? offer.model.trim() : null;
+  const packageQuantity = offer.package_quantity ?? null;
+  if (packageQuantity !== null && (!Number.isSafeInteger(packageQuantity) || packageQuantity < 1 || packageQuantity > 10000)) {
+    throw new Error("offers[" + index + "].package_quantity must be null or an integer from 1 to 10000");
+  }
+
+  const inputSpecs = offer.specifications ?? {};
+  if (!inputSpecs || typeof inputSpecs !== "object" || Array.isArray(inputSpecs)) {
+    throw new Error("offers[" + index + "].specifications must be an object");
+  }
+  const specEntries = Object.entries(inputSpecs);
+  if (specEntries.length > 20) throw new Error("offers[" + index + "].specifications supports at most 20 fields");
+  const specifications = {};
+  for (const [key, value] of specEntries) {
+    const normalizedKey = normalizedIdentityText(key);
+    const normalizedValue = normalizedIdentityText(value);
+    if (!normalizedKey || normalizedKey.length > 40 || typeof value !== "string" || !normalizedValue || normalizedValue.length > 120) {
+      throw new Error("offers[" + index + "].specifications keys and values must be non-empty strings within limits");
+    }
+    if (Object.hasOwn(specifications, normalizedKey)) throw new Error("offers[" + index + "].specifications contains duplicate normalized keys");
+    specifications[normalizedKey] = normalizedValue;
+  }
+
+  const condition = offer.condition;
+  const normalizedBrand = brand ? normalizedIdentityText(brand) : null;
+  const normalizedModel = model ? normalizedIdentityText(model) : null;
+  const hasModelIdentity = Boolean(normalizedBrand && normalizedModel);
+  const hasSkuIdentity = hasModelIdentity && Object.keys(specifications).length > 0 && packageQuantity !== null;
+  const modelIdentity = hasModelIdentity ? { brand: normalizedBrand, model: normalizedModel } : null;
+  const skuIdentity = hasSkuIdentity
+    ? { ...modelIdentity, specifications, package_quantity: packageQuantity, condition }
+    : null;
+
+  const sellerType = offer.seller_type ?? "unknown";
+  const availability = offer.availability ?? "unknown";
+  if (!PRODUCT_SELLER_TYPES.has(sellerType)) throw new Error("offers[" + index + "].seller_type is unsupported");
+  if (!PRODUCT_AVAILABILITY.has(availability)) throw new Error("offers[" + index + "].availability is unsupported");
+  if (offer.seller !== undefined && offer.seller !== null && !validString(offer.seller, 160, true)) {
+    throw new Error("offers[" + index + "].seller is invalid");
+  }
+
+  return {
+    platform: offer.platform,
+    offer_id: offer.offer_id.trim(),
+    title: offer.title.trim(),
+    brand,
+    model,
+    model_signature: modelIdentity ? canonicalJson(modelIdentity) : null,
+    sku_signature: skuIdentity ? canonicalJson(skuIdentity) : null,
+    specifications_json: canonicalJson(specifications),
+    package_quantity: packageQuantity,
+    condition,
+    seller: offer.seller?.trim?.() || null,
+    seller_type: sellerType,
+    product_url: validMarketplaceUrl(offer.platform, offer.product_url),
+    price_minor: offer.price_minor,
+    shipping_minor: offer.shipping_minor ?? null,
+    price_kind: offer.price_kind,
+    price_evidence: offer.price_evidence,
+    availability,
+    observed_at: new Date(offer.observed_at).toISOString(),
+  };
+}
+
+export async function validateProductOfferPayload(payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("Request body must be a JSON object");
+  if (payload.schema_version !== 1) throw new Error("schema_version must be 1");
+  if (!validString(payload.batch_id, 100)) throw new Error("batch_id is required (max 100 chars)");
+  if (!Array.isArray(payload.offers) || payload.offers.length < 1 || payload.offers.length > 100) {
+    throw new Error("offers must contain 1-100 entries");
+  }
+  const seen = new Set();
+  const offers = payload.offers.map((offer, index) => {
+    const normalized = normalizeProductOffer(offer, index);
+    const key = normalized.platform + ":" + normalized.offer_id;
+    if (seen.has(key)) throw new Error("Duplicate offer_id " + normalized.offer_id + " for platform " + normalized.platform);
+    seen.add(key);
+    return normalized;
+  });
+  return { schema_version: 1, batch_id: payload.batch_id, offers };
+}

@@ -29,3 +29,13 @@ The local collector is the only component that receives the write token and call
 ## Current integration status
 
 The OpenAPI contract is prepared in `openapi.yaml`. The Worker has not been deployed and no endpoint URL or token has been configured. Therefore no live ChatGPT Site/MCP call is active yet.
+
+## Product catalog tools (V1.3)
+
+Assistant-facing read-only tools may call:
+- GET /api/v1/products?q=... for stored offer snapshots;
+- GET /api/v1/products/compare?q=... for A/B/C SKU grouping.
+
+Use READ_TOKEN only. The local collector is responsible for calling POST /api/v1/products/ingest with WRITE_TOKEN. Do not expose the write token to ChatGPT or a mobile client.
+
+These endpoints only search data already stored in D1. Until an authorized platform search adapter is implemented and verified, the assistant must describe the results as stored snapshots, not live marketplace search results. Preserve price evidence, observation timestamps, and unknown shipping values in every response.

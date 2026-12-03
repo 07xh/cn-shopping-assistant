@@ -110,3 +110,7 @@ After deployment and after setting `READ_TOKEN` and `WRITE_TOKEN`, run from Powe
 ```
 
 The script prompts for both tokens as hidden input, creates one synthetic order with a random ID, sends the same batch twice, verifies replay/idempotency, verifies read/write token separation, and checks the saved sync cursor. It does not log token values and does not read any marketplace account.
+
+## V1.3 product catalog migration
+
+The V1.3 release adds `migrations/0002_product_catalog.sql`. Apply all pending migrations with the existing `npm run db:remote` command before enabling the product-offer API. This creates only the catalog tables and indexes; it does not connect to or fetch data from PDD, Taobao, or JD. Configure the existing separate `READ_TOKEN` and `WRITE_TOKEN` secrets as documented above. Do not put either token in a browser or mobile app.

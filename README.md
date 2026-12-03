@@ -4,12 +4,12 @@ Personal cross-platform shopping comparison backend.
 
 ## Current release
 
-The complete V1.2.0 backend source is committed under [`backend/`](backend/README.md).
+The V1.3.0 backend source is committed under [`backend/`](backend/README.md).
 
 - Runtime target: Cloudflare Workers + D1
 - Includes Worker API, D1 migration, OpenAPI 3.1 contract, fixtures, smoke test, and automated tests
-- Current scope: order ingestion/query, sync state, statistics, and deterministic coupon calculation
-- Live marketplace product search integrations are not yet implemented or verified
+- Current scope: order ingestion/query, sync state, statistics, deterministic coupon calculation, and a normalized stored product-offer catalog with A/B/C SKU comparison
+- Product search endpoints query stored snapshots only; live marketplace search integrations are not yet implemented or verified
 
 ## Development
 

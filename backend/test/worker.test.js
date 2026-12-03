@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import worker from "../src/index.js";
 import { canonicalJson, sha256Hex, validateIngestPayload } from "../src/core.js";
 
-const schema = await readFile(new URL("../migrations/0001_initial.sql", import.meta.url), "utf8");
+const schema = await readFile(new URL("../migrations/0001_initial.sql", import.meta.url), "utf8") + "\n" + await readFile(new URL("../migrations/0002_product_catalog.sql", import.meta.url), "utf8");
 
 class MockStatement {
   constructor(db, sql) {
