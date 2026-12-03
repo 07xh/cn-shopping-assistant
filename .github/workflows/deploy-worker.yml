@@ -1,0 +1,103 @@
+name: Deploy Cloudflare Worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type DEPLOY to apply remote D1 migrations and deploy the Worker"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: \${{ inputs.confirm == 'DEPLOY' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CN_SHOPPING_D1_DATABASE_ID: \${{ secrets.CN_SHOPPING_D1_DATABASE_ID }}
+      CN_SHOPPING_READ_TOKEN: \${{ secrets.CN_SHOPPING_READ_TOKEN }}
+      CN_SHOPPING_WRITE_TOKEN: \${{ secrets.CN_SHOPPING_WRITE_TOKEN }}
+      CN_SHOPPING_PDD_CLIENT_ID: \${{ secrets.CN_SHOPPING_PDD_CLIENT_ID }}
+      CN_SHOPPING_PDD_CLIENT_SECRET: \${{ secrets.CN_SHOPPING_PDD_CLIENT_SECRET }}
+      CN_SHOPPING_PDD_SAFE_CATEGORY_MAP: \${{ secrets.CN_SHOPPING_PDD_SAFE_CATEGORY_MAP }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate deployment configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            CLOUDFLARE_API_TOKEN
+            CLOUDFLARE_ACCOUNT_ID
+            CN_SHOPPING_D1_DATABASE_ID
+            CN_SHOPPING_READ_TOKEN
+            CN_SHOPPING_WRITE_TOKEN
+            CN_SHOPPING_PDD_CLIENT_ID
+            CN_SHOPPING_PDD_CLIENT_SECRET
+            CN_SHOPPING_PDD_SAFE_CATEGORY_MAP
+          )
+          for name in "\${required[@]}"; do
+            if [[ -z "\${!name:-}" ]]; then
+              echo "::error::Missing GitHub Actions secret: \${name}"
+              exit 1
+            fi
+          done
+
+          if [[ ! "$CN_SHOPPING_D1_DATABASE_ID" =~ ^[0-9a-fA-F-]{36}$ ]]; then
+            echo "::error::CN_SHOPPING_D1_DATABASE_ID must be a D1 UUID"
+            exit 1
+          fi
+
+          node --input-type=module -e '
+            const value = JSON.parse(process.env.CN_SHOPPING_PDD_SAFE_CATEGORY_MAP);
+            const allowed = new Set(["electronics", "computers", "home_appliances", "school_supplies"]);
+            if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("PDD category map must be a JSON object");
+            const entries = Object.entries(value);
+            if (!entries.length) throw new Error("PDD category map must contain at least one verified category");
+            for (const [key, id] of entries) {
+              if (!allowed.has(key) || !/^\\d{1,20}$/.test(String(id))) throw new Error("PDD category map contains an unsupported key or invalid category ID");
+            }
+          '
+
+          if ! grep -q '00000000-0000-0000-0000-000000000000' wrangler.toml; then
+            echo "::error::Expected placeholder D1 database ID was not found; inspect wrangler.toml before deploying"
+            exit 1
+          fi
+          sed -i "s/00000000-0000-0000-0000-000000000000/\${CN_SHOPPING_D1_DATABASE_ID}/" wrangler.toml
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run tests before deployment
+        run: npm test
+
+      - name: Configure Worker secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$CN_SHOPPING_READ_TOKEN" | npx wrangler secret put READ_TOKEN --config wrangler.toml
+          printf '%s' "$CN_SHOPPING_WRITE_TOKEN" | npx wrangler secret put WRITE_TOKEN --config wrangler.toml
+          printf '%s' "$CN_SHOPPING_PDD_CLIENT_ID" | npx wrangler secret put PDD_CLIENT_ID --config wrangler.toml
+          printf '%s' "$CN_SHOPPING_PDD_CLIENT_SECRET" | npx wrangler secret put PDD_CLIENT_SECRET --config wrangler.toml
+          printf '%s' "$CN_SHOPPING_PDD_SAFE_CATEGORY_MAP" | npx wrangler secret put PDD_SAFE_CATEGORY_MAP --config wrangler.toml
+
+      - name: Apply remote D1 migrations
+        run: npx wrangler d1 migrations apply cn-shopping-db --remote --config wrangler.toml --yes
+
+      - name: Deploy Worker
+        run: npx wrangler deploy --config wrangler.toml
