@@ -198,3 +198,18 @@ Optional repository variable for post-deploy smoke tests:
 Do not put the Yuantoutao key in GitHub, `.dev.vars.example`, browser code, the ChatGPT
 Site definition, or chat messages. For local development only, place a test key in the
 ignored `.dev.vars` file.
+
+
+## Optional eBay Browse API provider
+
+The Worker includes an eBay Browse API adapter. Production access to eBay Buy APIs is limited-release and requires eBay approval; developer credentials alone do not prove production access. Sandbox results are test data only.
+
+For a future authorized deployment, add these optional GitHub Actions repository secrets:
+
+- `CN_SHOPPING_EBAY_CLIENT_ID`
+- `CN_SHOPPING_EBAY_CLIENT_SECRET`
+- `CN_SHOPPING_EBAY_SAFE_CATEGORY_MAP` — JSON mapping of approved consumer categories to verified eBay category IDs.
+- `CN_SHOPPING_EBAY_API_ENV` — `sandbox` or `production`.
+- `CN_SHOPPING_EBAY_PRODUCTION_ACCESS` — set to `confirmed` only after eBay grants production Buy API access.
+
+The deploy workflow writes the eBay secrets only when the client ID, client secret, and category map are all present. Production search is blocked unless the explicit production-access confirmation is configured. Never mark sandbox data as live listings.

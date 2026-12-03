@@ -28,6 +28,11 @@ jobs:
       CN_SHOPPING_PDD_CLIENT_SECRET: ${{ secrets.CN_SHOPPING_PDD_CLIENT_SECRET }}
       CN_SHOPPING_PDD_SAFE_CATEGORY_MAP: ${{ secrets.CN_SHOPPING_PDD_SAFE_CATEGORY_MAP }}
       CN_SHOPPING_YUANTOUTAO_API_KEY: ${{ secrets.CN_SHOPPING_YUANTOUTAO_API_KEY }}
+      CN_SHOPPING_EBAY_CLIENT_ID: ${{ secrets.CN_SHOPPING_EBAY_CLIENT_ID }}
+      CN_SHOPPING_EBAY_CLIENT_SECRET: ${{ secrets.CN_SHOPPING_EBAY_CLIENT_SECRET }}
+      CN_SHOPPING_EBAY_SAFE_CATEGORY_MAP: ${{ secrets.CN_SHOPPING_EBAY_SAFE_CATEGORY_MAP }}
+      CN_SHOPPING_EBAY_API_ENV: ${{ secrets.CN_SHOPPING_EBAY_API_ENV }}
+      CN_SHOPPING_EBAY_PRODUCTION_ACCESS: ${{ secrets.CN_SHOPPING_EBAY_PRODUCTION_ACCESS }}
       CN_SHOPPING_WORKER_URL: ${{ vars.CN_SHOPPING_WORKER_URL }}
 
     steps:
@@ -99,6 +104,13 @@ jobs:
           printf '%s' "$CN_SHOPPING_PDD_SAFE_CATEGORY_MAP" | npx wrangler secret put PDD_SAFE_CATEGORY_MAP --config wrangler.toml
           if [[ -n "${CN_SHOPPING_YUANTOUTAO_API_KEY:-}" ]]; then
             printf '%s' "$CN_SHOPPING_YUANTOUTAO_API_KEY" | npx wrangler secret put YUANTOUTAO_API_KEY --config wrangler.toml
+          fi
+          if [[ -n "${CN_SHOPPING_EBAY_CLIENT_ID:-}" && -n "${CN_SHOPPING_EBAY_CLIENT_SECRET:-}" && -n "${CN_SHOPPING_EBAY_SAFE_CATEGORY_MAP:-}" ]]; then
+            printf '%s' "$CN_SHOPPING_EBAY_CLIENT_ID" | npx wrangler secret put EBAY_CLIENT_ID --config wrangler.toml
+            printf '%s' "$CN_SHOPPING_EBAY_CLIENT_SECRET" | npx wrangler secret put EBAY_CLIENT_SECRET --config wrangler.toml
+            printf '%s' "$CN_SHOPPING_EBAY_SAFE_CATEGORY_MAP" | npx wrangler secret put EBAY_SAFE_CATEGORY_MAP --config wrangler.toml
+            if [[ -n "${CN_SHOPPING_EBAY_API_ENV:-}" ]]; then printf '%s' "$CN_SHOPPING_EBAY_API_ENV" | npx wrangler secret put EBAY_API_ENV --config wrangler.toml; fi
+            if [[ -n "${CN_SHOPPING_EBAY_PRODUCTION_ACCESS:-}" ]]; then printf '%s' "$CN_SHOPPING_EBAY_PRODUCTION_ACCESS" | npx wrangler secret put EBAY_PRODUCTION_ACCESS --config wrangler.toml; fi
           fi
 
       - name: Apply remote D1 migrations
