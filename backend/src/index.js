@@ -710,10 +710,10 @@ async function handleProductIngest(request, env) {
   try {
     for (const offer of payload.offers) {
       const current = await env.DB.prepare(
-        \`SELECT title, brand, model, model_signature, sku_signature, specifications_json, package_quantity,
+        `SELECT title, brand, model, model_signature, sku_signature, specifications_json, package_quantity,
                 condition, seller, seller_type, product_url, price_minor, shipping_minor, price_kind,
                 price_evidence, availability, observed_at
-         FROM product_offers WHERE platform = ? AND source_offer_id = ?\`
+         FROM product_offers WHERE platform = ? AND source_offer_id = ?`
       ).bind(offer.platform, offer.offer_id).first();
 
       if (current && Date.parse(offer.observed_at) < Date.parse(current.observed_at)) {
@@ -728,7 +728,7 @@ async function handleProductIngest(request, env) {
       else counts.offers_updated += 1;
 
       statements.push(env.DB.prepare(
-        \`INSERT INTO product_offers
+        `INSERT INTO product_offers
          (platform, source_offer_id, title, brand, model, model_signature, sku_signature, specifications_json,
           package_quantity, condition, seller, seller_type, product_url, price_minor, shipping_minor,
           price_kind, price_evidence, availability, observed_at, created_at_utc, updated_at_utc)
@@ -742,7 +742,7 @@ async function handleProductIngest(request, env) {
            shipping_minor = excluded.shipping_minor, price_kind = excluded.price_kind,
            price_evidence = excluded.price_evidence, availability = excluded.availability,
            observed_at = excluded.observed_at, updated_at_utc = excluded.updated_at_utc
-         WHERE excluded.observed_at >= product_offers.observed_at\`
+         WHERE excluded.observed_at >= product_offers.observed_at`
       ).bind(
         offer.platform, offer.offer_id, offer.title, offer.brand, offer.model, offer.model_signature,
         offer.sku_signature, offer.specifications_json, offer.package_quantity, offer.condition,
@@ -770,11 +770,11 @@ async function handleProductIngest(request, env) {
 async function loadProductRows(env, filters) {
   const where = productWhere(filters);
   const result = await env.DB.prepare(
-    \`SELECT platform, source_offer_id, title, brand, model, model_signature, sku_signature,
+    `SELECT platform, source_offer_id, title, brand, model, model_signature, sku_signature,
             specifications_json, package_quantity, condition, seller, seller_type, product_url,
             price_minor, shipping_minor, price_kind, price_evidence, availability, observed_at
      FROM product_offers WHERE \${where.sql}
-     ORDER BY observed_at DESC, id DESC LIMIT 100\`
+     ORDER BY observed_at DESC, id DESC LIMIT 100`
   ).bind(...where.bindings).all();
   return (result.results ?? []).map(presentProductOffer);
 }
