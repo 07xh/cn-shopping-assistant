@@ -1,4 +1,5 @@
 import { handleMcpRequest } from "./mcp.js";
+import { handleYuantoutaoMcp } from "./yuantoutao-mcp.js";
 import { searchPddOpenPlatform } from "./pdd.js";
 import {
   calculateDiscounts,
@@ -965,6 +966,10 @@ async function handleSitesEgress(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname === "/mcp/yuantoutao") {
+      return handleYuantoutaoMcp(request, env, requireAuth);
+    }
 
     if (url.pathname === "/mcp") {
       return handleMcpRequest(request, env, { requireAuth, handlePddSearch, handleProducts });
