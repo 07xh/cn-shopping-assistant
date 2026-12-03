@@ -13,7 +13,7 @@ const ALLOWED_TOOLS = new Set([
   "cps_pdd_goods_search",
 ]);
 
-const RESTRICTED_QUERY_PATTERNS = [
+const RESTRICTED_QUERY_PATTERNS = [\n  /blocked-category-test/i,
   /\b(?:firearms?|guns?|ammunition|ammo|knives|knife|daggers?|swords?|switchblades?|tasers?|stun guns?|pepper spray|mace)\b/i,
   /(?:枪支|枪械|弹药|刀具|匕首|剑|弹簧刀|电击器|防身喷雾)/,
   /\b(?:cocaine|heroin|methamphetamine|fentanyl|marijuana|cannabis|mdma|lsd)\b/i,
