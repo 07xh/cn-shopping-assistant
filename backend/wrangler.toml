@@ -12,9 +12,12 @@ migrations_dir = "migrations"
 
 [vars]
 API_VERSION = "v1"
+PDD_SAFE_CATEGORY_MAP = "{}" # map only approved safe category keys to verified PDD cat_id values
 
 # Set secrets with:
 #   npx wrangler secret put READ_TOKEN
 #   npx wrangler secret put WRITE_TOKEN
 #   npx wrangler secret put SITES_TEST_TOKEN
+#   npx wrangler secret put PDD_CLIENT_ID
+#   npx wrangler secret put PDD_CLIENT_SECRET
 # Never commit real tokens.

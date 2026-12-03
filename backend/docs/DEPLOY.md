@@ -114,3 +114,41 @@ The script prompts for both tokens as hidden input, creates one synthetic order 
 ## V1.3 product catalog migration
 
 The V1.3 release adds `migrations/0002_product_catalog.sql`. Apply all pending migrations with the existing `npm run db:remote` command before enabling the product-offer API. This creates only the catalog tables and indexes; it does not connect to or fetch data from PDD, Taobao, or JD. Configure the existing separate `READ_TOKEN` and `WRITE_TOKEN` secrets as documented above. Do not put either token in a browser or mobile app.
+
+
+## PDD Open Platform search setup (V1.4)
+
+1. Create/approve an application through the official PDD Open Platform and obtain the application credentials.
+2. Configure Worker secrets `PDD_CLIENT_ID` and `PDD_CLIENT_SECRET` with `wrangler secret put`; never put them in the repository or Site/browser code.
+3. Retrieve official category IDs through the PDD category API and map only the supported safe category keys in `PDD_SAFE_CATEGORY_MAP`.
+4. Keep the existing `READ_TOKEN` on the Worker and store it only in the Site MCP server's secret configuration.
+5. Test `/api/v1/search/pdd` with one supported category. The adapter returns limited Duoduo Jinbao promotion-catalog results, not the entire marketplace.
+
+The current PDD adapter does not persist search results to D1 and does not claim verified SKU identity or product detail URLs. The Site MCP server should expose it as a live search tool and label results as search-snippet evidence.
+
+
+## V1.4 MCP endpoint smoke test
+
+After deployment and after setting the Worker `READ_TOKEN`, test the MCP endpoint without exposing the token in logs:
+
+```bash
+curl -i -X POST "https://<worker-subdomain>.workers.dev/mcp" \
+  -H "Authorization: Bearer <READ_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"smoke-test","version":"1.0.0"}}}'
+```
+
+Then list tools:
+
+```bash
+curl -i -X POST "https://<worker-subdomain>.workers.dev/mcp" \
+  -H "Authorization: Bearer <READ_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  --data '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+```
+
+Expected: only the read-only `search_pdd_products` tool is listed. Missing `READ_TOKEN` must return 401; missing PDD credentials or an unconfigured safe-category mapping must return an explicit unavailable/configuration error. Do not treat a successful MCP handshake as proof that upstream PDD search is configured.
+
+The existing private ChatGPT Site has a separate Site-side registration step. Preserve its current App identity and `mobile_test` tool; do not create a duplicate Site. The Site must be configured to call the deployed Worker endpoint with `READ_TOKEN` stored server-side. The Site/plugin metadata archive does not contain the Site's MCP tool implementation, so publishing a plugin metadata update alone does not register a new tool.

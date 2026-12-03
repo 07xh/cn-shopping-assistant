@@ -318,3 +318,36 @@ paths:
         '200': { description: A exact SKU groups, B near-match groups, C unverified offers, and single-platform groups }
         '400': { description: Invalid product filters }
         '401': { description: Invalid READ_TOKEN }
+
+  /api/v1/search/pdd:
+    get:
+      operationId: searchPddProducts
+      summary: Search the limited PDD Open Platform promotion catalog
+      description: Read-only, server-signed PDD goods search. Results are search-snippet observations, not every Pinduoduo listing. Category is restricted to the configured safe category map.
+      security: [{ readBearer: [] }]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 2, maxLength: 80 }
+        - name: category
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [electronics, computers, home_appliances, school_supplies]
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 10, default: 1 }
+        - name: page_size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 20, default: 20 }
+        - name: with_coupon
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        '200': { description: Live PDD Open Platform search observations with price evidence and timestamp }
+        '400': { description: Invalid query or unsupported category }
+        '401': { description: Invalid READ_TOKEN }
+        '502': { description: PDD Open Platform unavailable or rejected the request }
+        '503': { description: PDD credentials or safe category mapping not configured }
