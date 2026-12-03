@@ -8,6 +8,7 @@ import {
   jsonResponse,
   sha256Hex,
   validateIngestPayload,
+  validateProductOfferPayload,
   MAX_REQUEST_BYTES,
 } from "./core.js";
 
@@ -577,6 +578,312 @@ async function handleCalculate(request, env) {
   }
 }
 
+
+function productLike(value) {
+  return "%" + value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_") + "%";
+}
+
+function parseProductFilters(url) {
+  const q = normalizeText(url.searchParams.get("q"));
+  const brand = normalizeText(url.searchParams.get("brand"));
+  const model = normalizeText(url.searchParams.get("model"));
+  const platform = normalizeText(url.searchParams.get("platform"));
+  if (q.length > 100 || brand.length > 100 || model.length > 160) throw new Error("q, brand, or model exceeds its length limit");
+  if (platform && !["pdd", "taobao", "jd"].includes(platform)) throw new Error("platform must be pdd, taobao, or jd");
+  if (!q && !brand && !model) throw new Error("provide at least one of q, brand, or model");
+  return { q, brand, model, platform: platform || null };
+}
+
+function productWhere(filters) {
+  const conditions = ["1 = 1"];
+  const bindings = [];
+  if (filters.platform) { conditions.push("platform = ?"); bindings.push(filters.platform); }
+  if (filters.brand) { conditions.push("brand LIKE ? ESCAPE '\\'"); bindings.push(productLike(filters.brand)); }
+  if (filters.model) { conditions.push("model LIKE ? ESCAPE '\\'"); bindings.push(productLike(filters.model)); }
+  if (filters.q) {
+    const like = productLike(filters.q);
+    conditions.push("(title LIKE ? ESCAPE '\\' OR brand LIKE ? ESCAPE '\\' OR model LIKE ? ESCAPE '\\')");
+    bindings.push(like, like, like);
+  }
+  return { sql: conditions.join(" AND "), bindings };
+}
+
+function presentProductOffer(row) {
+  let specifications = {};
+  try { specifications = JSON.parse(row.specifications_json ?? "{}"); } catch {}
+  const expectedTotal = row.shipping_minor === null ? null : Number(row.price_minor) + Number(row.shipping_minor);
+  return {
+    platform: row.platform,
+    offer_id: row.source_offer_id,
+    title: row.title,
+    brand: row.brand,
+    model: row.model,
+    specifications,
+    package_quantity: row.package_quantity,
+    condition: row.condition,
+    seller: row.seller,
+    seller_type: row.seller_type,
+    product_url: row.product_url,
+    currency: "CNY",
+    price_minor: row.price_minor,
+    shipping_minor: row.shipping_minor,
+    observed_total_minor: expectedTotal,
+    price_kind: row.price_kind,
+    price_evidence: row.price_evidence,
+    availability: row.availability,
+    observed_at: row.observed_at,
+    identity_quality: row.sku_signature ? "A" : row.model_signature ? "B" : "C",
+  };
+}
+
+async function handleProductIngest(request, env) {
+  const authError = requireAuth(request, env, "WRITE_TOKEN");
+  if (authError) return authError;
+  if (!requireDb(env)) return error(503, "DATABASE_NOT_CONFIGURED", "D1 binding DB is not configured");
+
+  const declaredLength = Number(request.headers.get("content-length") ?? 0);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_REQUEST_BYTES) {
+    return error(413, "PAYLOAD_TOO_LARGE", "Request body exceeds 512 KB");
+  }
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > MAX_REQUEST_BYTES) {
+    return error(413, "PAYLOAD_TOO_LARGE", "Request body exceeds 512 KB");
+  }
+
+  let rawPayload;
+  try { rawPayload = JSON.parse(raw); }
+  catch { return error(400, "INVALID_JSON", "Request body must be valid JSON"); }
+
+  let payload;
+  try { payload = await validateProductOfferPayload(rawPayload); }
+  catch (e) { return error(400, "INVALID_PRODUCT_PAYLOAD", e.message); }
+
+  const requestHash = await sha256Hex(canonicalJson(payload));
+  const timestamp = nowIso();
+  let batch = await env.DB.prepare(
+    "SELECT request_hash, status, result_json, created_at_utc FROM product_ingest_batches WHERE batch_id = ?"
+  ).bind(payload.batch_id).first();
+
+  if (batch) {
+    if (batch.request_hash !== requestHash) {
+      return error(409, "IDEMPOTENCY_KEY_REUSED", "batch_id was already used with a different product payload");
+    }
+    if (batch.status === "completed") {
+      let result = {};
+      try { result = JSON.parse(batch.result_json ?? "{}"); } catch {}
+      return jsonResponse({ ...result, replayed: true });
+    }
+    if (batch.status === "processing") {
+      const staleProcessing = Number.isFinite(Date.parse(batch.created_at_utc)) &&
+        Date.now() - Date.parse(batch.created_at_utc) > STALE_PROCESSING_MS;
+      if (!staleProcessing) return error(409, "BATCH_IN_PROGRESS", "This product batch is already being processed");
+      const takeover = await env.DB.prepare(
+        "UPDATE product_ingest_batches SET created_at_utc = ? WHERE batch_id = ? AND status = 'processing' AND created_at_utc = ?"
+      ).bind(timestamp, payload.batch_id, batch.created_at_utc).run();
+      if ((takeover.meta?.changes ?? 0) !== 1) return error(409, "BATCH_IN_PROGRESS", "This product batch is already being processed");
+    } else {
+      const reclaimed = await env.DB.prepare(
+        "UPDATE product_ingest_batches SET status = 'processing', result_json = NULL, created_at_utc = ? WHERE batch_id = ? AND status = 'failed'"
+      ).bind(timestamp, payload.batch_id).run();
+      if ((reclaimed.meta?.changes ?? 0) !== 1) return error(409, "BATCH_IN_PROGRESS", "This product batch is already being processed");
+    }
+  } else {
+    const reserved = await env.DB.prepare(
+      "INSERT OR IGNORE INTO product_ingest_batches (batch_id, request_hash, status, created_at_utc) VALUES (?, ?, 'processing', ?)"
+    ).bind(payload.batch_id, requestHash, timestamp).run();
+    if ((reserved.meta?.changes ?? 0) !== 1) {
+      batch = await env.DB.prepare(
+        "SELECT request_hash, status, result_json FROM product_ingest_batches WHERE batch_id = ?"
+      ).bind(payload.batch_id).first();
+      if (batch?.request_hash !== requestHash) return error(409, "IDEMPOTENCY_KEY_REUSED", "batch_id was already used with a different product payload");
+      if (batch?.status === "completed") {
+        let result = {};
+        try { result = JSON.parse(batch.result_json ?? "{}"); } catch {}
+        return jsonResponse({ ...result, replayed: true });
+      }
+      return error(409, "BATCH_IN_PROGRESS", "This product batch is already being processed");
+    }
+  }
+
+  const statements = [];
+  const counts = { offers_received: payload.offers.length, offers_inserted: 0, offers_updated: 0, offers_unchanged: 0, offers_stale_ignored: 0 };
+  try {
+    for (const offer of payload.offers) {
+      const current = await env.DB.prepare(
+        \`SELECT title, brand, model, model_signature, sku_signature, specifications_json, package_quantity,
+                condition, seller, seller_type, product_url, price_minor, shipping_minor, price_kind,
+                price_evidence, availability, observed_at
+         FROM product_offers WHERE platform = ? AND source_offer_id = ?\`
+      ).bind(offer.platform, offer.offer_id).first();
+
+      if (current && Date.parse(offer.observed_at) < Date.parse(current.observed_at)) {
+        counts.offers_stale_ignored += 1;
+        continue;
+      }
+      const fields = ["title", "brand", "model", "model_signature", "sku_signature", "specifications_json",
+        "package_quantity", "condition", "seller", "seller_type", "product_url", "price_minor",
+        "shipping_minor", "price_kind", "price_evidence", "availability", "observed_at"];
+      if (!current) counts.offers_inserted += 1;
+      else if (fields.every((field) => (current[field] ?? null) === (offer[field] ?? null))) counts.offers_unchanged += 1;
+      else counts.offers_updated += 1;
+
+      statements.push(env.DB.prepare(
+        \`INSERT INTO product_offers
+         (platform, source_offer_id, title, brand, model, model_signature, sku_signature, specifications_json,
+          package_quantity, condition, seller, seller_type, product_url, price_minor, shipping_minor,
+          price_kind, price_evidence, availability, observed_at, created_at_utc, updated_at_utc)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(platform, source_offer_id) DO UPDATE SET
+           title = excluded.title, brand = excluded.brand, model = excluded.model,
+           model_signature = excluded.model_signature, sku_signature = excluded.sku_signature,
+           specifications_json = excluded.specifications_json, package_quantity = excluded.package_quantity,
+           condition = excluded.condition, seller = excluded.seller, seller_type = excluded.seller_type,
+           product_url = excluded.product_url, price_minor = excluded.price_minor,
+           shipping_minor = excluded.shipping_minor, price_kind = excluded.price_kind,
+           price_evidence = excluded.price_evidence, availability = excluded.availability,
+           observed_at = excluded.observed_at, updated_at_utc = excluded.updated_at_utc
+         WHERE excluded.observed_at >= product_offers.observed_at\`
+      ).bind(
+        offer.platform, offer.offer_id, offer.title, offer.brand, offer.model, offer.model_signature,
+        offer.sku_signature, offer.specifications_json, offer.package_quantity, offer.condition,
+        offer.seller, offer.seller_type, offer.product_url, offer.price_minor, offer.shipping_minor,
+        offer.price_kind, offer.price_evidence, offer.availability, offer.observed_at, timestamp, timestamp
+      ));
+    }
+
+    const result = { status: "ok", batch_id: payload.batch_id, ...counts, completed_at: timestamp };
+    statements.push(env.DB.prepare(
+      "UPDATE product_ingest_batches SET status = 'completed', result_json = ?, completed_at_utc = ? WHERE batch_id = ? AND request_hash = ? AND status = 'processing'"
+    ).bind(JSON.stringify(result), timestamp, payload.batch_id, requestHash));
+    await env.DB.batch(statements);
+    return jsonResponse(result);
+  } catch {
+    try {
+      await env.DB.prepare(
+        "UPDATE product_ingest_batches SET status = 'failed' WHERE batch_id = ? AND request_hash = ? AND status = 'processing'"
+      ).bind(payload.batch_id, requestHash).run();
+    } catch {}
+    return error(500, "PRODUCT_INGEST_FAILED", "Product batch was not committed. Retry with the same batch_id and identical payload.");
+  }
+}
+
+async function loadProductRows(env, filters) {
+  const where = productWhere(filters);
+  const result = await env.DB.prepare(
+    \`SELECT platform, source_offer_id, title, brand, model, model_signature, sku_signature,
+            specifications_json, package_quantity, condition, seller, seller_type, product_url,
+            price_minor, shipping_minor, price_kind, price_evidence, availability, observed_at
+     FROM product_offers WHERE \${where.sql}
+     ORDER BY observed_at DESC, id DESC LIMIT 100\`
+  ).bind(...where.bindings).all();
+  return (result.results ?? []).map(presentProductOffer);
+}
+
+function compareOffersByObservedTotal(a, b) {
+  if (a.observed_total_minor === null && b.observed_total_minor !== null) return 1;
+  if (a.observed_total_minor !== null && b.observed_total_minor === null) return -1;
+  if (a.observed_total_minor !== null && b.observed_total_minor !== null && a.observed_total_minor !== b.observed_total_minor) {
+    return a.observed_total_minor - b.observed_total_minor;
+  }
+  return a.price_minor - b.price_minor || Date.parse(b.observed_at) - Date.parse(a.observed_at);
+}
+
+async function handleProducts(request, env, url, compare = false) {
+  const authError = requireAuth(request, env, "READ_TOKEN");
+  if (authError) return authError;
+  if (!requireDb(env)) return error(503, "DATABASE_NOT_CONFIGURED", "D1 binding DB is not configured");
+
+  let filters;
+  try { filters = parseProductFilters(url); }
+  catch (e) { return error(400, "INVALID_PRODUCT_FILTER", e.message); }
+
+  const offers = await loadProductRows(env, filters);
+  if (!compare) {
+    return jsonResponse({
+      status: "ok",
+      count: offers.length,
+      offers,
+      data_scope: "stored_offer_snapshots_only",
+    });
+  }
+
+  const skuGroups = new Map();
+  const modelGroups = new Map();
+  const unverified = [];
+  const normalizeIdentityPart = (value) => String(value ?? "").normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+  for (const offer of offers) {
+    if (offer.identity_quality === "C") {
+      unverified.push(offer);
+      continue;
+    }
+    const modelKey = normalizeIdentityPart(offer.brand) + "\u0000" + normalizeIdentityPart(offer.model);
+    if (!modelGroups.has(modelKey)) modelGroups.set(modelKey, []);
+    modelGroups.get(modelKey).push(offer);
+    if (offer.identity_quality !== "A") continue;
+    const skuKey = JSON.stringify([normalizeIdentityPart(offer.brand), normalizeIdentityPart(offer.model), offer.specifications, offer.package_quantity, offer.condition]);
+    if (!skuGroups.has(skuKey)) skuGroups.set(skuKey, []);
+    skuGroups.get(skuKey).push(offer);
+  }
+
+  const sameSku = [];
+  const singlePlatformSkus = [];
+  for (const group of skuGroups.values()) {
+    const platforms = [...new Set(group.map((offer) => offer.platform))];
+    const sorted = [...group].sort(compareOffersByObservedTotal);
+    const item = {
+      match_tier: "A",
+      offers: sorted,
+      platform_count: platforms.length,
+      lowest_observed_total_minor: sorted.find((offer) => offer.observed_total_minor !== null)?.observed_total_minor ?? null,
+      comparable_across_platforms: platforms.length > 1,
+    };
+    if (platforms.length > 1) sameSku.push(item);
+    else singlePlatformSkus.push(item);
+  }
+
+  const nearMatches = [];
+  for (const group of modelGroups.values()) {
+    const signatures = new Set(group.map((offer) => JSON.stringify([
+      offer.specifications, offer.package_quantity, offer.condition
+    ])));
+    const platforms = new Set(group.map((offer) => offer.platform));
+    if (signatures.size > 1 && platforms.size > 1) {
+      nearMatches.push({
+        match_tier: "B",
+        reason: "same normalized brand/model but SKU specifications, package quantity, or condition differ",
+        offers: [...group].sort(compareOffersByObservedTotal),
+        platform_count: platforms.size,
+        comparable_across_platforms: false,
+      });
+    }
+  }
+
+  sameSku.sort((a, b) => (a.lowest_observed_total_minor ?? Number.MAX_SAFE_INTEGER) -
+    (b.lowest_observed_total_minor ?? Number.MAX_SAFE_INTEGER));
+  return jsonResponse({
+    status: "ok",
+    data_scope: "stored_offer_snapshots_only",
+    summary: {
+      offers_examined: offers.length,
+      exact_sku_groups: sameSku.length,
+      near_match_groups: nearMatches.length,
+      single_platform_sku_groups: singlePlatformSkus.length,
+      unverified_offers: unverified.length,
+    },
+    same_sku: sameSku,
+    near_matches: nearMatches,
+    single_platform_skus: singlePlatformSkus,
+    unverified,
+    comparison_policy: {
+      tier_a: "complete brand, model, specification map, package quantity, and condition; only these groups can be ranked across platforms",
+      tier_b: "brand and model match but SKU identity differs; shown separately and never ranked as the same SKU",
+      tier_c: "insufficient identity evidence; excluded from cross-platform ranking",
+      shipping: "observed_total_minor is price plus shipping only when shipping is known; unknown shipping is never treated as zero",
+      coupons: "coupon eligibility and stacking are not inferred by this endpoint",
+    },
+  });
+}
+
 async function handleSitesEgress(request, env) {
   if (!env.SITES_TEST_TOKEN) return error(404, "NOT_FOUND", "Test endpoint is disabled");
   if (!authorized(request, env.SITES_TEST_TOKEN)) {
@@ -608,6 +915,18 @@ export default {
 
     if (url.pathname === "/api/v1/ingest" && request.method === "POST") {
       return handleIngest(request, env);
+    }
+
+    if (url.pathname === "/api/v1/products/ingest" && request.method === "POST") {
+      return handleProductIngest(request, env);
+    }
+
+    if (url.pathname === "/api/v1/products/compare" && request.method === "GET") {
+      return handleProducts(request, env, url, true);
+    }
+
+    if (url.pathname === "/api/v1/products" && request.method === "GET") {
+      return handleProducts(request, env, url, false);
     }
 
     if (url.pathname === "/api/v1/orders" && request.method === "GET") {

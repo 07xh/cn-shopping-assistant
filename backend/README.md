@@ -1,16 +1,18 @@
-# 国内电商助手 V1.2 后端
+# 国内电商助手 V1.3 后端
 
-Cloudflare Workers + D1. Current scope: simulated PDD/Taobao/JD order records only. No account login, no cookie collection, no real personal order access.
+Cloudflare Workers + D1. V1.3 adds a product-offer catalog and exact-SKU comparison layer. The Worker searches stored offer snapshots only; it is not yet a live PDD/Taobao/JD search connector. No account login, cookie collection, or personal order access.
 
 ## Included
-- D1 schema and migration
+- D1 schema and migrations (orders plus product catalog)
 - OpenAPI 3.1 contract for the future private ChatGPT tool
 - Workers API: liveness and D1 readiness checks, ingest, filtered order search, exact order detail, statistics, sync status, coupon calculation
 - Independent READ/WRITE Bearer tokens
 - Temporary Sites egress probe route
 - Idempotent ingest batches, source-version protection, sequential cursor checks, and stable order-line keys
 - Filter-bound keyset pagination
-- Sample PDD, Taobao, and JD fixture payloads
+- Sample PDD, Taobao, and JD order fixture payloads
+- Product-offer ingestion with source attribution, URL host checks, idempotency, and stale-snapshot protection
+- Stored product-offer search and A/B/C SKU identity comparison
 - Windows PowerShell smoke-test script
 - Secret-safe local variables example and `.gitignore`
 - Node unit/integration tests and SQLite schema tests
@@ -25,7 +27,7 @@ npm test
 ```
 
 ## Deployment
-See [docs/DEPLOY.md](docs/DEPLOY.md), [docs/API.md](docs/API.md), [docs/CHATGPT-INTEGRATION.md](docs/CHATGPT-INTEGRATION.md), and [docs/SITES-EGRESS.md](docs/SITES-EGRESS.md).
+See [docs/DEPLOY.md](docs/DEPLOY.md), [docs/API.md](docs/API.md), [docs/PRODUCT-CATALOG.md](docs/PRODUCT-CATALOG.md), [docs/CHATGPT-INTEGRATION.md](docs/CHATGPT-INTEGRATION.md), and [docs/SITES-EGRESS.md](docs/SITES-EGRESS.md).
 
 ## Important status
-This archive is source code only. It has not been deployed to Cloudflare, connected to a D1 database, or connected to the existing Sites MCP plugin. No credentials were requested or stored.
+This repository contains source code only. The V1.3 product catalog stores submitted offer snapshots; no live marketplace search adapter is included. Cloudflare production deployment and D1 migration have not been performed. No credentials were requested or stored.
