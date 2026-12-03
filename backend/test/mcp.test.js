@@ -22,7 +22,7 @@ test("MCP endpoint rejects unauthenticated requests", async () => {
   assert.equal(response.status, 401);
 });
 
-test("MCP endpoint exposes only the read-only PDD catalog search tool", async () => {
+test("MCP endpoint exposes configured read-only shopping search and source-status tools", async () => {
   const response = await worker.fetch(new Request("https://worker.test/mcp", {
     method: "POST",
     headers: authHeaders,
@@ -47,7 +47,10 @@ test("MCP endpoint exposes only the read-only PDD catalog search tool", async ()
   assert.equal(toolsResponse.status, 200);
   const toolsBody = await toolsResponse.text();
   assert.match(toolsBody, /search_pdd_products/);
-  assert.doesNotMatch(toolsBody, /search_stored_products|compare_stored_products|place_order|checkout|purchase|delete_order|write_token/i);
+  assert.match(toolsBody, /search_ebay_products/);
+  assert.match(toolsBody, /search_products_multi_source/);
+  assert.match(toolsBody, /list_shopping_sources/);
+  assert.doesNotMatch(toolsBody, /place_order|checkout|purchase|delete_order|write_token/i);
 });
 
 
