@@ -80,3 +80,28 @@ test("eBay rejects restricted query terms before network access", async () => {
     fetchImpl: async () => { throw new Error("must not call upstream"); },
   }), /EBAY_UNSUPPORTED_QUERY/);
 });
+
+test("eBay JPY prices use zero-decimal minor units", async () => {
+  const result = await searchEbayProducts({
+    query: "USB-C hub",
+    category: "electronics",
+    marketplaceId: "EBAY_JP",
+    limit: 5,
+    env: { ...baseEnv, EBAY_SAFE_CATEGORY_MAP: JSON.stringify({ electronics: "9355" }) },
+    now: () => 1_800_000_000_000,
+    fetchImpl: async (url) => {
+      if (String(url).includes("/identity/v1/oauth2/token")) {
+        return new Response(JSON.stringify({ access_token: "sandbox-jp-token", expires_in: 3600 }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        total: 1,
+        itemSummaries: [{
+          itemId: "v1|456|0",
+          title: "USB-C Hub",
+          price: { value: "2980", currency: "JPY" },
+        }],
+      }), { status: 200 });
+    },
+  });
+  assert.equal(result.offers[0].price_minor, 2980);
+});
