@@ -24,7 +24,7 @@ A listed marketplace is not considered integrated merely because an MCP tool or 
 
 - backend/src/ebay.js implements OAuth client-credentials and Browse API item-summary search.
 - Only configured safe consumer categories are queryable; category IDs must be verified from eBay taxonomy.
-- Supported marketplaces: US, GB, DE, AU, CA, FR, IT, ES.
+- Supported marketplaces: US, GB, DE, AU, CA, FR, IT, ES, JP.
 - Sandbox mode is explicitly marked as test data and must never be presented as live offers.
 - Production mode is blocked unless EBAY_PRODUCTION_ACCESS=confirmed.
 - Prices remain in source currency. No implicit FX conversion or shipping-as-zero assumptions.
