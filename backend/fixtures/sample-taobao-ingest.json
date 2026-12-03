@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "platform": "taobao",
+  "batch_id": "demo-taobao-batch-001",
+  "next_cursor": "demo-taobao-cursor-001",
+  "orders": [
+    {
+      "order_id": "TB-DEMO-20261130-001",
+      "status": "paid",
+      "created_at": "2026-11-30T10:00:00+08:00",
+      "paid_at": "2026-11-30T10:03:00+08:00",
+      "total_amount_minor": 2599,
+      "currency": "CNY",
+      "items": [
+        {
+          "item_id": "TB-LINE-001",
+          "sku_id": "SKU-USB-C-2M",
+          "title": "USB-C cable",
+          "specification": "2m / black",
+          "quantity": 1,
+          "unit_price_minor": 2599,
+          "line_total_minor": 2599,
+          "status": "normal"
+        }
+      ],
+      "paid_amount_minor": 2599,
+      "refund_amount_minor": 0,
+      "items_complete": true,
+      "source_updated_at": "2026-11-30T10:00:00+08:00"
+    }
+  ],
+  "previous_cursor": null
+}

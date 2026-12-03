@@ -1,0 +1,244 @@
+openapi: 3.1.0
+info:
+  title: CN Shopping Assistant API
+  version: 1.2.0
+  description: >-
+    Private order-record API for simulated/imported PDD, Taobao, and JD data.
+    It does not log in to marketplace accounts or accept cookies, passwords,
+    SMS codes, recipient details, or payment credentials.
+servers:
+  - url: https://{workerHost}
+    variables:
+      workerHost:
+        default: replace-with-your-worker.workers.dev
+security: []
+components:
+  securitySchemes:
+    readBearer:
+      type: http
+      scheme: bearer
+      description: READ_TOKEN. Use only for read and calculation endpoints.
+    writeBearer:
+      type: http
+      scheme: bearer
+      description: WRITE_TOKEN. Use only for the ingest endpoint.
+    sitesProbeBearer:
+      type: http
+      scheme: bearer
+      description: Temporary SITES_TEST_TOKEN. Delete after egress testing.
+  schemas:
+    Platform:
+      type: string
+      enum: [pdd, taobao, jd]
+    MoneyMinor:
+      type: integer
+      minimum: 0
+      description: CNY amount in fen.
+    OrderItemInput:
+      type: object
+      required: [item_id, title, quantity, unit_price_minor, line_total_minor]
+      properties:
+        item_id: { type: string, maxLength: 128 }
+        sku_id: { type: [string, 'null'], maxLength: 128 }
+        title: { type: string, maxLength: 300 }
+        specification: { type: string, maxLength: 300 }
+        quantity: { type: integer, minimum: 1, maximum: 1000 }
+        unit_price_minor: { $ref: '#/components/schemas/MoneyMinor' }
+        line_total_minor: { $ref: '#/components/schemas/MoneyMinor' }
+        status: { type: string, maxLength: 40 }
+    OrderInput:
+      type: object
+      required: [order_id, status, created_at, source_updated_at, total_amount_minor, items]
+      properties:
+        order_id: { type: string, maxLength: 128 }
+        status: { type: string, maxLength: 40 }
+        created_at: { type: string, format: date-time }
+        source_updated_at: { type: string, format: date-time }
+        paid_at: { type: [string, 'null'], format: date-time }
+        total_amount_minor: { $ref: '#/components/schemas/MoneyMinor' }
+        paid_amount_minor: { oneOf: [{ $ref: '#/components/schemas/MoneyMinor' }, { type: 'null' }] }
+        refund_amount_minor: { oneOf: [{ $ref: '#/components/schemas/MoneyMinor' }, { type: 'null' }] }
+        currency: { type: string, const: CNY }
+        items_complete:
+          type: boolean
+          default: false
+          description: If true, missing lines are removed because items is a complete snapshot.
+        items:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items: { $ref: '#/components/schemas/OrderItemInput' }
+    IngestRequest:
+      type: object
+      required: [schema_version, platform, batch_id, orders]
+      properties:
+        schema_version: { type: integer, const: 1 }
+        platform: { $ref: '#/components/schemas/Platform' }
+        batch_id: { type: string, maxLength: 100 }
+        previous_cursor: { type: [string, 'null'], maxLength: 2048 }
+        next_cursor: { type: [string, 'null'], maxLength: 2048 }
+        orders:
+          type: array
+          maxItems: 25
+          items: { $ref: '#/components/schemas/OrderInput' }
+    ApiError:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+    Order:
+      allOf:
+        - $ref: '#/components/schemas/OrderInput'
+        - type: object
+          properties:
+            currency: { type: string, const: CNY }
+    DiscountInput:
+      type: object
+      required: [id, label, kind, value, stack_group]
+      properties:
+        id: { type: string, maxLength: 100 }
+        label: { type: string, maxLength: 120 }
+        kind: { type: string, enum: [fixed, percent, threshold_fixed] }
+        value: { type: integer, minimum: 0 }
+        threshold_minor: { $ref: '#/components/schemas/MoneyMinor' }
+        min_spend_minor: { $ref: '#/components/schemas/MoneyMinor' }
+        max_discount_minor: { $ref: '#/components/schemas/MoneyMinor' }
+        stack_group: { type: string, maxLength: 60 }
+        priority: { type: integer, default: 100 }
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      summary: Check Worker liveness
+      responses:
+        '200':
+          description: Worker is reachable
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, const: ok }
+                  marker: { type: string }
+  /readyz:
+    get:
+      operationId: readinessCheck
+      summary: Check Worker and D1 readiness
+      responses:
+        '200': { description: D1 is reachable }
+        '503': { description: D1 is missing or unavailable }
+  /api/v1/ingest:
+    post:
+      operationId: ingestOrderBatch
+      summary: Ingest a PDD, Taobao, or JD order batch
+      security: [{ writeBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IngestRequest' }
+      responses:
+        '200': { description: Batch accepted or idempotently replayed }
+        '400': { description: Invalid request }
+        '401': { description: Invalid WRITE_TOKEN }
+        '409': { description: Batch ID or sync cursor conflict }
+  /api/v1/orders:
+    get:
+      operationId: searchOrders
+      summary: Search and paginate order records
+      security: [{ readBearer: [] }]
+      parameters:
+        - { name: platform, in: query, schema: { $ref: '#/components/schemas/Platform' } }
+        - { name: status, in: query, schema: { type: string, maxLength: 40 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 500 } }
+      responses:
+        '200': { description: Matching orders and next cursor }
+        '400': { description: Invalid filters or cursor }
+        '401': { description: Invalid READ_TOKEN }
+  /api/v1/orders/{platform}/{order_id}:
+    get:
+      operationId: getOrder
+      summary: Get one order and its line items
+      security: [{ readBearer: [] }]
+      parameters:
+        - name: platform
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Platform' }
+        - name: order_id
+          in: path
+          required: true
+          schema: { type: string, maxLength: 128 }
+      responses:
+        '200': { description: Order details }
+        '404': { description: Order not found }
+        '401': { description: Invalid READ_TOKEN }
+  /api/v1/stats:
+    get:
+      operationId: getOrderStats
+      summary: Summarize orders, known payments, refunds, platforms, and statuses
+      security: [{ readBearer: [] }]
+      parameters:
+        - { name: platform, in: query, schema: { $ref: '#/components/schemas/Platform' } }
+        - { name: status, in: query, schema: { type: string, maxLength: 40 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Filtered order statistics with completeness counts }
+        '401': { description: Invalid READ_TOKEN }
+  /api/v1/sync/status:
+    get:
+      operationId: getSyncStatus
+      summary: Read per-platform cursor and recent ingest batch status
+      security: [{ readBearer: [] }]
+      responses:
+        '200': { description: Sync state }
+        '401': { description: Invalid READ_TOKEN }
+  /api/v1/calculate:
+    post:
+      operationId: calculateDiscounts
+      summary: Calculate a deterministic coupon stacking scenario
+      security: [{ readBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items, discounts]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [unit_price_minor, quantity]
+                    properties:
+                      unit_price_minor: { $ref: '#/components/schemas/MoneyMinor' }
+                      quantity: { type: integer, minimum: 1, maximum: 1000 }
+                discounts:
+                  type: array
+                  maxItems: 30
+                  items: { $ref: '#/components/schemas/DiscountInput' }
+      responses:
+        '200': { description: Calculation result }
+        '400': { description: Invalid calculation input }
+        '401': { description: Invalid READ_TOKEN }
+  /api/test/sites-egress:
+    get:
+      operationId: testSitesEgress
+      summary: Temporary Sites-to-Worker HTTPS and Bearer probe
+      security: [{ sitesProbeBearer: [] }]
+      responses:
+        '200': { description: Sites request authenticated successfully }
+        '401': { description: Missing or invalid test token }
+        '404': { description: Probe endpoint disabled }

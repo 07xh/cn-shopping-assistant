@@ -1,0 +1,20 @@
+name = "cn-shopping-v1-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Create the D1 database first, then replace database_id with the returned ID.
+[[d1_databases]]
+binding = "DB"
+database_name = "cn-shopping-db"
+database_id = "00000000-0000-0000-0000-000000000000" # replace before remote deploy
+migrations_dir = "migrations"
+
+[vars]
+API_VERSION = "v1"
+
+# Set secrets with:
+#   npx wrangler secret put READ_TOKEN
+#   npx wrangler secret put WRITE_TOKEN
+#   npx wrangler secret put SITES_TEST_TOKEN
+# Never commit real tokens.

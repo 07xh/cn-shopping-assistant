@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "platform": "jd",
+  "batch_id": "demo-jd-batch-001",
+  "next_cursor": "demo-jd-cursor-001",
+  "orders": [
+    {
+      "order_id": "JD-DEMO-20261130-001",
+      "status": "completed",
+      "created_at": "2026-11-29T18:20:00+08:00",
+      "paid_at": "2026-11-29T18:21:00+08:00",
+      "total_amount_minor": 8990,
+      "currency": "CNY",
+      "items": [
+        {
+          "item_id": "JD-LINE-001",
+          "sku_id": "SKU-HUB-7IN1",
+          "title": "USB-C hub 7-in-1",
+          "specification": "gray",
+          "quantity": 1,
+          "unit_price_minor": 8990,
+          "line_total_minor": 8990,
+          "status": "completed"
+        }
+      ],
+      "paid_amount_minor": 8990,
+      "refund_amount_minor": 0,
+      "items_complete": true,
+      "source_updated_at": "2026-11-29T18:20:00+08:00"
+    }
+  ],
+  "previous_cursor": null
+}

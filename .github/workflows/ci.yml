@@ -21,4 +21,5 @@ jobs:
         with:
           python-version: '3.x'
       - name: Run tests
+        working-directory: backend
         run: npm test

@@ -1,0 +1,5 @@
+# Local-only examples. Copy to .dev.vars and replace values.
+# Never commit .dev.vars or production secrets.
+READ_TOKEN=local-read-token-change-me
+WRITE_TOKEN=local-write-token-change-me
+SITES_TEST_TOKEN=local-sites-test-token-change-me
