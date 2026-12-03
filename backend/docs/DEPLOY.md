@@ -179,13 +179,12 @@ Optional repository variable for post-deploy smoke tests:
 
 ## Yuantoutao MCP read-only bridge
 
-1. Obtain a free Yuantoutao agent key from its official developer console or trial
-   endpoint. The key is a third-party credential; review the provider's terms and privacy
-   policy before use.
-2. Set it as a Cloudflare Worker secret:
-   ```bash
-   npx wrangler secret put YUANTOUTAO_API_KEY
-   ```
+1. Obtain a free Yuantoutao agent key from the provider's official developer console or
+   trial flow. Review the provider's terms and privacy policy before use.
+2. For GitHub Actions deployment, save it as the repository Actions secret
+   `CN_SHOPPING_YUANTOUTAO_API_KEY`. The deploy workflow writes it to the Worker as
+   `YUANTOUTAO_API_KEY` only when the optional secret is present. For a manual Wrangler
+   deployment, run `npx wrangler secret put YUANTOUTAO_API_KEY` and enter the key locally.
 3. Keep the existing `READ_TOKEN` configured. The private ChatGPT Site authenticates
    to the Worker with `READ_TOKEN`; the Worker alone attaches `YUANTOUTAO_API_KEY`
    to upstream requests.
