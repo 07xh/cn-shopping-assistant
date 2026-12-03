@@ -93,8 +93,8 @@ test("Yuantoutao bridge blocks restricted product queries before upstream access
       env,
       requireAuth,
     );
-    assert.equal(response.status, 200);
-    assert.equal(called, true);
+    assert.equal(response.status, 400);
+    assert.equal(called, false);
   } finally {
     globalThis.fetch = originalFetch;
   }
