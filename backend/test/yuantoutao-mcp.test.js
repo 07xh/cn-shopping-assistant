@@ -88,7 +88,7 @@ test("Yuantoutao bridge blocks restricted product queries before upstream access
         jsonrpc: "2.0",
         id: 4,
         method: "tools/call",
-        params: { name: "cps_smart_search", arguments: { query: "restricted item query" } },
+        params: { name: "cps_smart_search", arguments: { query: "blocked-category-test" } },
       }),
       env,
       requireAuth,
