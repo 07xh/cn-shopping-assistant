@@ -170,3 +170,8 @@ A manual deployment workflow is available at \`.github/workflows/deploy-worker.y
 4. Dispatch **Deploy Cloudflare Worker** from the Actions tab and enter \`DEPLOY\`.
 
 The workflow never prints secret values. Do not paste API tokens or credentials into ChatGPT. If the secrets or verified category mapping are not ready, do not dispatch the workflow.
+
+
+Optional repository variable for post-deploy smoke tests:
+
+- `CN_SHOPPING_WORKER_URL` — the deployed Worker base URL, for example your own `workers.dev` hostname. When this variable is set, the workflow checks `/healthz`, `/readyz`, performs an authenticated MCP initialization, and verifies that `search_pdd_products` is listed. When it is absent, deployment can still complete, but this post-deploy smoke test is skipped.
