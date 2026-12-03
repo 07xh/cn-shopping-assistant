@@ -119,7 +119,7 @@ export async function handleYuantoutaoMcp(request, env, requireAuth) {
   if (request.method === "POST") {
     headers.set("content-type", request.headers.get("content-type") || "application/json");
   }
-  for (const name of ["mcp-session-id", "last-event-id"]) {
+  for (const name of ["mcp-session-id", "mcp-protocol-version", "last-event-id"]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
