@@ -37,10 +37,14 @@ function parseCategoryMap(value) {
   } catch { return {}; }
 }
 
-function minorUnits(value) {
+const ZERO_DECIMAL_CURRENCIES = new Set(["BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF"]);
+const THREE_DECIMAL_CURRENCIES = new Set(["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]);
+
+function minorUnits(value, currency) {
   const number = Number(value);
   if (!Number.isFinite(number) || number < 0 || number > 1e12) return null;
-  return Math.round(number * 100);
+  const exponent = ZERO_DECIMAL_CURRENCIES.has(currency) ? 0 : THREE_DECIMAL_CURRENCIES.has(currency) ? 3 : 2;
+  return Math.round(number * (10 ** exponent));
 }
 
 async function getAccessToken(env, fetchImpl, now) {
@@ -117,10 +121,10 @@ function normalizeItem(item, observedAt, marketplaceId, apiEnv) {
     product_url: typeof item.itemWebUrl === "string" && item.itemWebUrl.startsWith("https://") ? item.itemWebUrl : null,
     image_url: typeof item.image?.imageUrl === "string" && item.image.imageUrl.startsWith("https://") ? item.image.imageUrl : null,
     price_amount: amount,
-    price_minor: minorUnits(amount),
+    price_minor: minorUnits(amount, currency),
     currency,
     shipping_amount: Number.isFinite(shippingAmount) && shippingAmount >= 0 ? shippingAmount : null,
-    shipping_minor: Number.isFinite(shippingAmount) && shippingAmount >= 0 ? minorUnits(shippingAmount) : null,
+    shipping_minor: Number.isFinite(shippingAmount) && shippingAmount >= 0 ? minorUnits(shippingAmount, currency) : null,
     price_kind: "listing",
     price_evidence: "browse_api_listing",
     availability: "unknown",
