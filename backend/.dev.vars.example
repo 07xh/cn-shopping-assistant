@@ -2,4 +2,4 @@
 # Never commit .dev.vars or production secrets.
 READ_TOKEN=local-read-token-change-me
 WRITE_TOKEN=local-write-token-change-me
-SITES_TEST_TOKEN=local-sites-test-token-change-me
+SITES_TEST_TOKEN=local-sites-test-token-change-meYUANTOUTAO_API_KEY=ak_replace_with_free_trial_key\n
