@@ -152,3 +152,21 @@ curl -i -X POST "https://<worker-subdomain>.workers.dev/mcp" \
 Expected: only the read-only `search_pdd_products` tool is listed. Missing `READ_TOKEN` must return 401; missing PDD credentials or an unconfigured safe-category mapping must return an explicit unavailable/configuration error. Do not treat a successful MCP handshake as proof that upstream PDD search is configured.
 
 The existing private ChatGPT Site has a separate Site-side registration step. Preserve its current App identity and `mobile_test` tool; do not create a duplicate Site. The Site must be configured to call the deployed Worker endpoint with `READ_TOKEN` stored server-side. The Site/plugin metadata archive does not contain the Site's MCP tool implementation, so publishing a plugin metadata update alone does not register a new tool.
+
+
+## GitHub Actions deployment (V1.5)
+
+A manual deployment workflow is available at \`.github/workflows/deploy-worker.yml\`. It runs only when manually dispatched with the exact confirmation text \`DEPLOY\`. Before using it:
+
+1. Create a **dedicated** Cloudflare D1 database named \`cn-shopping-db\`. Do not reuse the Academic OS database.
+2. Add these repository Actions secrets:
+   - \`CLOUDFLARE_API_TOKEN\` — scoped to the target account with Workers Scripts edit and D1 edit permissions.
+   - \`CLOUDFLARE_ACCOUNT_ID\`.
+   - \`CN_SHOPPING_D1_DATABASE_ID\` — the UUID of the dedicated database.
+   - \`CN_SHOPPING_READ_TOKEN\` and \`CN_SHOPPING_WRITE_TOKEN\` — distinct, randomly generated tokens.
+   - \`CN_SHOPPING_PDD_CLIENT_ID\` and \`CN_SHOPPING_PDD_CLIENT_SECRET\` — approved Open Platform application credentials.
+   - \`CN_SHOPPING_PDD_SAFE_CATEGORY_MAP\` — JSON object containing only supported category keys mapped to category IDs verified from the official platform API.
+3. Review the D1 target and category mapping. The workflow validates the mapping, replaces only the placeholder D1 ID in a temporary runner copy, runs the full test suite, writes secrets to the Worker, applies remote migrations, and deploys.
+4. Dispatch **Deploy Cloudflare Worker** from the Actions tab and enter \`DEPLOY\`.
+
+The workflow never prints secret values. Do not paste API tokens or credentials into ChatGPT. If the secrets or verified category mapping are not ready, do not dispatch the workflow.

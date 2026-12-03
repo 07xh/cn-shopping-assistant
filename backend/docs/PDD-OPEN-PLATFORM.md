@@ -24,7 +24,7 @@ Set these as Worker secrets; never commit values:
 - PDD_CLIENT_SECRET
 - READ_TOKEN
 
-Set PDD_SAFE_CATEGORY_MAP as a non-secret Worker variable after verifying the numeric category IDs through the official category API. Only map the supported category keys to their matching verified categories. The example value in wrangler.toml is intentionally empty.
+Set PDD_SAFE_CATEGORY_MAP as a Worker secret after verifying numeric category IDs through the official category API. Only map the supported category keys to matching verified categories. Do not add this binding to [vars] in wrangler.toml; the deployment workflow installs it with the other Worker secrets.
 
 ## Data and limitations
 
