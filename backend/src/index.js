@@ -773,7 +773,7 @@ async function loadProductRows(env, filters) {
     `SELECT platform, source_offer_id, title, brand, model, model_signature, sku_signature,
             specifications_json, package_quantity, condition, seller, seller_type, product_url,
             price_minor, shipping_minor, price_kind, price_evidence, availability, observed_at
-     FROM product_offers WHERE \${where.sql}
+     FROM product_offers WHERE ${where.sql}
      ORDER BY observed_at DESC, id DESC LIMIT 100`
   ).bind(...where.bindings).all();
   return (result.results ?? []).map(presentProductOffer);
