@@ -119,6 +119,14 @@ export async function handleMcpRequest(request, env, handlers) {
           pddResponse.json().catch(() => ({ error: { code: "INVALID_RESPONSE" } })),
           ebayResponse.json().catch(() => ({ error: { code: "INVALID_RESPONSE" } })),
         ]);
+        if (Array.isArray(pddPayload.offers)) {
+          pddPayload.offers = pddPayload.offers.map((offer) => ({
+            ...offer,
+            source: "pdd_open_platform",
+            currency: "CNY",
+            price_amount: Number.isFinite(offer.price_minor) ? offer.price_minor / 100 : null,
+          }));
+        }
         const sources = [
           { provider: "pdd_open_platform", http_status: pddResponse.status, status: pddResponse.ok ? "ok" : "unavailable", result: pddPayload },
           { provider: "ebay_browse_api", http_status: ebayResponse.status, status: ebayResponse.ok ? "ok" : "unavailable", result: ebayPayload },
