@@ -2,21 +2,25 @@
 
 Personal cross-platform shopping comparison backend.
 
-## Current baseline
+## Project status
 
-- Version: 1.2.0 backend baseline
+This is an early-stage project. The public repository has been initialized; the complete V1.2.0 source package is being prepared for publication after source-level security review.
+
+## Planned baseline
+
 - Runtime target: Cloudflare Workers + D1
-- Includes API routes, D1 migration, OpenAPI specification, sample ingestion fixtures, smoke tests, and unit tests.
-- Current scope: backend foundation and order/price ingestion primitives. Live marketplace search integrations are not yet implemented or verified.
-
-## Source archive
-
-See [`releases/cn-shopping-v1.2.0-backend.zip`](releases/cn-shopping-v1.2.0-backend.zip) for the complete baseline source package.
+- Backend foundation: API routes, D1 migration, OpenAPI specification, sample ingestion fixtures, smoke tests, and unit tests
+- Current scope: backend foundation and order/price ingestion primitives
+- Live marketplace search integrations are not yet implemented or verified
 
 ## Security
 
 Never commit real API keys, access tokens, cookies, account credentials, or production `.dev.vars` files. Use `.dev.vars.example` only as a template and configure production secrets through Cloudflare secret bindings.
 
-## Status
+## Development
 
-This is an early-stage project. Do not treat sample fixtures or tests as evidence of live marketplace connectivity.
+The initial V1.2.0 package has passed its local Node and SQLite schema test suite (10 Node tests plus schema validation). CI will be enabled when the reviewed source files are published.
+
+## License
+
+No license has been added yet. Until a license is selected, the source is publicly viewable but reuse and redistribution are not granted by default.
