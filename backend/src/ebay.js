@@ -1,5 +1,5 @@
 const MARKETPLACE_IDS = new Set([
-  "EBAY_US", "EBAY_GB", "EBAY_DE", "EBAY_AU", "EBAY_CA", "EBAY_FR", "EBAY_IT", "EBAY_ES",
+  "EBAY_US", "EBAY_GB", "EBAY_DE", "EBAY_AU", "EBAY_CA", "EBAY_FR", "EBAY_IT", "EBAY_ES", "EBAY_JP",
 ]);
 const SAFE_CATEGORIES = new Set(["electronics", "computers", "home_appliances", "school_supplies"]);
 const TOKEN_CACHE = new Map();
