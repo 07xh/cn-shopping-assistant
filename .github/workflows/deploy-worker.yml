@@ -97,7 +97,7 @@ jobs:
           printf '%s' "$CN_SHOPPING_PDD_SAFE_CATEGORY_MAP" | npx wrangler secret put PDD_SAFE_CATEGORY_MAP --config wrangler.toml
 
       - name: Apply remote D1 migrations
-        run: npx wrangler d1 migrations apply cn-shopping-db --remote --config wrangler.toml --yes
+        run: npx wrangler d1 migrations apply cn-shopping-db --remote --config wrangler.toml
 
       - name: Deploy Worker
         run: npx wrangler deploy --config wrangler.toml
