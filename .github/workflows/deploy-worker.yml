@@ -27,6 +27,7 @@ jobs:
       CN_SHOPPING_PDD_CLIENT_ID: ${{ secrets.CN_SHOPPING_PDD_CLIENT_ID }}
       CN_SHOPPING_PDD_CLIENT_SECRET: ${{ secrets.CN_SHOPPING_PDD_CLIENT_SECRET }}
       CN_SHOPPING_PDD_SAFE_CATEGORY_MAP: ${{ secrets.CN_SHOPPING_PDD_SAFE_CATEGORY_MAP }}
+      CN_SHOPPING_YUANTOUTAO_API_KEY: ${{ secrets.CN_SHOPPING_YUANTOUTAO_API_KEY }}
       CN_SHOPPING_WORKER_URL: ${{ vars.CN_SHOPPING_WORKER_URL }}
 
     steps:
@@ -96,6 +97,9 @@ jobs:
           printf '%s' "$CN_SHOPPING_PDD_CLIENT_ID" | npx wrangler secret put PDD_CLIENT_ID --config wrangler.toml
           printf '%s' "$CN_SHOPPING_PDD_CLIENT_SECRET" | npx wrangler secret put PDD_CLIENT_SECRET --config wrangler.toml
           printf '%s' "$CN_SHOPPING_PDD_SAFE_CATEGORY_MAP" | npx wrangler secret put PDD_SAFE_CATEGORY_MAP --config wrangler.toml
+          if [[ -n "${CN_SHOPPING_YUANTOUTAO_API_KEY:-}" ]]; then
+            printf '%s' "$CN_SHOPPING_YUANTOUTAO_API_KEY" | npx wrangler secret put YUANTOUTAO_API_KEY --config wrangler.toml
+          fi
 
       - name: Apply remote D1 migrations
         run: npx wrangler d1 migrations apply cn-shopping-db --remote --config wrangler.toml

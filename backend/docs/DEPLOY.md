@@ -175,3 +175,26 @@ The workflow never prints secret values. Do not paste API tokens or credentials 
 Optional repository variable for post-deploy smoke tests:
 
 - `CN_SHOPPING_WORKER_URL` — the deployed Worker base URL, for example your own `workers.dev` hostname. When this variable is set, the workflow checks `/healthz`, `/readyz`, performs an authenticated MCP initialization, and verifies that `search_pdd_products` is listed. When it is absent, deployment can still complete, but this post-deploy smoke test is skipped.
+
+
+## Yuantoutao MCP read-only bridge
+
+1. Obtain a free Yuantoutao agent key from the provider's official developer console or
+   trial flow. Review the provider's terms and privacy policy before use.
+2. For GitHub Actions deployment, save it as the repository Actions secret
+   `CN_SHOPPING_YUANTOUTAO_API_KEY`. The deploy workflow writes it to the Worker as
+   `YUANTOUTAO_API_KEY` only when the optional secret is present. For a manual Wrangler
+   deployment, run `npx wrangler secret put YUANTOUTAO_API_KEY` and enter the key locally.
+3. Keep the existing `READ_TOKEN` configured. The private ChatGPT Site authenticates
+   to the Worker with `READ_TOKEN`; the Worker alone attaches `YUANTOUTAO_API_KEY`
+   to upstream requests.
+4. The new read-only MCP endpoint is
+   `https://<worker-host>/mcp/yuantoutao`. It proxies Streamable HTTP MCP and filters
+   upstream tool discovery/calls to search and comparison tools only.
+5. Verify `tools/list` contains the approved search/comparison tools and excludes
+   transaction/fulfillment tools. Test a normal consumer-electronics search and a
+   comparison. Do not enable order creation, payment, logistics, or after-sales tools.
+
+Do not put the Yuantoutao key in GitHub, `.dev.vars.example`, browser code, the ChatGPT
+Site definition, or chat messages. For local development only, place a test key in the
+ignored `.dev.vars` file.

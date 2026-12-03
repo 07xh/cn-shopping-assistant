@@ -47,3 +47,24 @@ Stored-snapshot search and cross-platform comparison tools are intentionally not
 6. Verify the plugin lists both mobile_test and search_pdd_products.
 7. Test a safe consumer-electronics query in ChatGPT Web and ChatGPT Android.
 8. Verify missing credentials or upstream errors are returned as unavailable, never replaced with fabricated results.
+
+
+## Yuantoutao read-only MCP bridge
+
+A separate authenticated endpoint is available at `POST /mcp/yuantoutao`. It proxies MCP
+messages to the official `https://mcp.yuantoutao.com/mcp` endpoint and injects
+`YUANTOUTAO_API_KEY` on the Worker side. The ChatGPT Site must send its existing
+`READ_TOKEN` to this endpoint; the Yuantoutao key must never be stored in Site/client
+configuration.
+
+The bridge filters `tools/list` and permits only:
+- `cps_smart_search`
+- `cps_compare`
+- `shelf_search` / `shelf_item`
+- `cps_search_shops` / `cps_item_info`
+- `cps_jd_goods_search` / `cps_pdd_goods_search`
+
+Conversion, order, checkout, payment, logistics, and after-sales tools are deliberately
+not exposed. The existing `/mcp` endpoint and its `search_pdd_products` tool remain
+unchanged. The Site-side integration must add the second MCP endpoint/tool source while
+preserving the existing Site/App identity and `mobile_test` tool.
