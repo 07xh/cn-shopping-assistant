@@ -1,5 +1,6 @@
 import { handleMcpRequest } from "./mcp.js";
 import { handleYuantoutaoMcp } from "./yuantoutao-mcp.js";
+import { searchEbayProducts } from "./ebay.js";
 import { searchPddOpenPlatform } from "./pdd.js";
 import {
   calculateDiscounts,
@@ -950,6 +951,49 @@ async function handlePddSearch(request, env, url) {
     return error(502, "PDD_API_ERROR", "PDD Open Platform rejected the request", { provider_code: code.replace("PDD_API_ERROR_", "") });
   }
 }
+
+const RESTRICTED_EBAY_QUERY_PATTERNS = [
+  /\\b(?:firearms?|guns?|ammunition|ammo|knives|knife|daggers?|swords?|switchblades?|tasers?|stun guns?|pepper spray|mace)\\b/i,
+  /(?:枪支|枪械|弹药|刀具|匕首|剑|弹簧刀|电击器|防身喷雾)/,
+  /\\b(?:cocaine|heroin|methamphetamine|fentanyl|marijuana|cannabis|mdma|lsd)\\b/i,
+  /(?:毒品|大麻|冰毒|海洛因|可卡因|芬太尼|迷幻药)/,
+  /\\b(?:betting|sportsbook|casino|gambling|prediction market)\\b/i,
+  /(?:赌博|博彩|赌球|彩票代购|预测市场)/,
+  /\\b(?:alcohol|liquor|beer|wine|cigarette|vape|nicotine)\\b/i,
+  /(?:白酒|啤酒|葡萄酒|香烟|电子烟|尼古丁)/,
+  /\\b(?:pornography|sex toys?)\\b/i,
+  /(?:色情|成人用品|性玩具)/,
+  /\\b(?:poison|toxic chemical|pesticide|explosive|detonator)\\b/i,
+  /(?:毒药|毒物|危险化学品|农药|爆炸物|雷管)/,
+];
+
+async function handleEbaySearch(request, env, url) {
+  const authError = requireAuth(request, env, "READ_TOKEN");
+  if (authError) return authError;
+  const query = normalizeText(url.searchParams.get("q"));
+  if (query.length < 2 || query.length > 80) return error(400, "INVALID_QUERY", "q must contain 2-80 characters");
+  if (RESTRICTED_EBAY_QUERY_PATTERNS.some((pattern) => pattern.test(query.normalize("NFKC")))) {
+    return error(400, "UNSUPPORTED_PRODUCT_QUERY", "This product category is not available through the shopping assistant.");
+  }
+  const category = normalizeText(url.searchParams.get("category"));
+  const marketplaceId = normalizeText(url.searchParams.get("marketplace_id") || "EBAY_US");
+  const limit = Number(url.searchParams.get("limit") ?? 20);
+  try {
+    const result = await searchEbayProducts({ query, category, marketplaceId, limit, env });
+    return jsonResponse(result);
+  } catch (e) {
+    const code = String(e?.message ?? "EBAY_SEARCH_FAILED");
+    const clientErrors = new Set(["EBAY_INVALID_QUERY", "EBAY_UNSUPPORTED_QUERY", "EBAY_INVALID_CATEGORY", "EBAY_INVALID_MARKETPLACE", "EBAY_INVALID_LIMIT"]);
+    if (clientErrors.has(code)) return error(400, code, "Invalid or unsupported eBay search parameters");
+    if (code === "EBAY_NOT_CONFIGURED") return error(503, code, "eBay Browse API credentials are not configured");
+    if (code === "EBAY_CATEGORY_NOT_CONFIGURED") return error(503, code, "The selected safe category has no verified eBay category ID");
+    if (code === "EBAY_PRODUCTION_ACCESS_NOT_CONFIRMED") return error(503, code, "eBay production Browse API access has not been confirmed; sandbox mode is test data only");
+    if (code === "EBAY_AUTH_UNAVAILABLE" || code === "EBAY_UPSTREAM_UNAVAILABLE") return error(502, code, "eBay API is temporarily unavailable");
+    if (code.startsWith("EBAY_AUTH_HTTP_") || code.startsWith("EBAY_UPSTREAM_HTTP_")) return error(502, "EBAY_API_REJECTED", "eBay API rejected the request");
+    return error(502, "EBAY_UPSTREAM_INVALID_RESPONSE", "eBay returned an unexpected response");
+  }
+}
+
 async function handleSitesEgress(request, env) {
   if (!env.SITES_TEST_TOKEN) return error(404, "NOT_FOUND", "Test endpoint is disabled");
   if (!authorized(request, env.SITES_TEST_TOKEN)) {
@@ -972,7 +1016,7 @@ export default {
     }
 
     if (url.pathname === "/mcp") {
-      return handleMcpRequest(request, env, { requireAuth, handlePddSearch, handleProducts });
+      return handleMcpRequest(request, env, { requireAuth, handlePddSearch, handleEbaySearch, handleProducts });
     }
 
     if (url.pathname === "/healthz" && request.method === "GET") {
@@ -993,6 +1037,10 @@ export default {
 
     if (url.pathname === "/api/v1/search/pdd" && request.method === "GET") {
       return handlePddSearch(request, env, url);
+    }
+
+    if (url.pathname === "/api/v1/search/ebay" && request.method === "GET") {
+      return handleEbaySearch(request, env, url);
     }
 
     if (url.pathname === "/api/v1/products/ingest" && request.method === "POST") {
